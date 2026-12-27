@@ -25,6 +25,17 @@ node scripts/render.js out/study 1920
 
 成片在 `out/study/pianist-pov.mp4`。运行 `npm start -- out/study`，打开终端显示的本地地址，点击画面或按空格可暂停和继续。每个版本请使用新输出目录。回归测试：`python scripts/test_pipeline.py`。
 
+## 夜曲近景（可选）
+
+默认仍是 16:9 双手全景。想要暖光、斜侧低机位、右手跟焦和串灯散景，可以直接说「用夜曲近景做竖版」。准备任务时选择构图，预览和导出自动读取同一个设置。
+
+```sh
+python scripts/prepare.py examples/study.json out/night --look nocturne
+node scripts/render.js out/night 1080
+```
+
+默认 1080×1620（2:3），可选宽度 320–2560，须为 4 的倍数。需要右手音符，不与 `--tree` 同用。左手有时在画外，核查双手指法请用原来的横版。录音转录时在校对后正式准备任务的步骤使用此选项，不加在 `--extract` 上。
+
 ## 换成自己的素材
 
 ```sh

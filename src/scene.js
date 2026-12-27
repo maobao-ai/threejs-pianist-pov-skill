@@ -2,6 +2,7 @@ import * as T from "three";
 import { buildNoel } from "./tree.js";
 const score = await fetch("assets/scene.json").then((r) => r.json());
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const portrait = score.look === "nocturne";
 const variant = new URLSearchParams(location.search).get("hand") || "C";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -16,15 +17,20 @@ const renderer = new T.WebGLRenderer({
   preserveDrawingBuffer: true,
   powerPreference: "high-performance",
 });
-const W = +(new URLSearchParams(location.search).get("w") || 1600);
-renderer.setSize(W, (W * 9) / 16, false);
+const W = +(new URLSearchParams(location.search).get("w") || (portrait ? 1080 : 1600));
+const H = portrait ? W * 1.5 : (W * 9) / 16;
+renderer.setSize(W, H, false);
+if (portrait) {
+  renderer.domElement.style.width = "min(100vw, 66.6667dvh)";
+  renderer.domElement.style.aspectRatio = "2/3";
+}
 document.body.appendChild(renderer.domElement);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.79;
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(42, 16 / 9, 0.25, 410);
+  camera = new T.PerspectiveCamera(42, W / H, 0.25, 410);
 camera.up.set(0, 0, 1);
 scene.background = new T.Color(0x100e18);
 const pm = new T.PMREMGenerator(renderer);
@@ -210,6 +216,7 @@ reflection.material.fragmentShader = reflection.material.fragmentShader
   )
   .replace(
     "blendOverlay( base.rgb, color )",
+    portrait ? "vec3(.017,.007,.0035)+.06*base.rgb/(1.+.58*base.rgb)" :
     "vec3(.013,.012,.022)+.156*base.rgb/(1.+.58*base.rgb)",
   );
 for (let z of [5.05, 20.8, 21.09])
@@ -239,33 +246,36 @@ const decal = texture(1536, 512, (g, w, h) => {
     g.stroke();
   }
 });
-plane(
+const logo = plane(
   [0, -0.41, 8.05],
   21,
   7,
   flat(0xffffff, { map: decal, transparent: true, depthWrite: false }),
   panel,
-).rotation.x = PI / 2;
+);
+logo.rotation.x = PI / 2;
 for (let x of [-11.1, 11.1])
   box([x, -22, -18], [18, 36, 14], surf(0x1e2033, 0.94), 6);
 box([0, 0, -54], [330, 250, 1], dark);
-const key = place(new T.DirectionalLight(0xffdcad, 2.42), [-25, -18, 57]);
-key.castShadow = true;
-key.shadow.mapSize.set(4096, 4096);
-Object.assign(key.shadow.camera, {
-  top: 55,
-  bottom: -55,
-  left: -60,
-  right: 60,
-  near: 0.5,
-  far: 165,
-});
-key.shadow.bias = -0.00011;
-key.shadow.normalBias = 0.019;
-scene.add(new T.HemisphereLight(0xffe8d8, 0x8d8ba1, 0.32));
-place(new T.DirectionalLight(0xaccbff, 0.72), [48, 0, 36]);
-place(new T.DirectionalLight(0xffbc76, 0.65), [4, 26, 22]);
-place(new T.PointLight(0xffac47, 96, 27, 2), [-26, 17, 18]);
+if (!portrait) {
+  const key = place(new T.DirectionalLight(0xffdcad, 2.42), [-25, -18, 57]);
+  key.castShadow = true;
+  key.shadow.mapSize.set(4096, 4096);
+  Object.assign(key.shadow.camera, {
+    top: 55,
+    bottom: -55,
+    left: -60,
+    right: 60,
+    near: 0.5,
+    far: 165,
+  });
+  key.shadow.bias = -0.00011;
+  key.shadow.normalBias = 0.019;
+  scene.add(new T.HemisphereLight(0xffe8d8, 0x8d8ba1, 0.32));
+  place(new T.DirectionalLight(0xaccbff, 0.72), [48, 0, 36]);
+  place(new T.DirectionalLight(0xffbc76, 0.65), [4, 26, 22]);
+  place(new T.PointLight(0xffac47, 96, 27, 2), [-26, 17, 18]);
+}
 seed = 1797699429;
 const tree =
   score.tree &&
@@ -281,7 +291,7 @@ const tree =
     brass,
     lamp,
   });
-for (let k = 0; k < 2; k++) {
+for (let k = 0; !portrait && k < 2; k++) {
   let path = [];
   for (let i = 0; i <= 164; i++) {
     let x = i * 0.8 - 66,
@@ -310,7 +320,12 @@ for (const m of fabrics)
         "#include <color_fragment>",
         `#include <color_fragment>
  float weave = sin(cloth.x*32.+cloth.z*21.+sin(cloth.y*31.)*1.2)*cos(cloth.y*33.);
- diffuseColor.rgb *= .95+.14*weave;`,
+ ${portrait ? `
+ float ridge = atan(cloth.x,cloth.z / .81)*40.;
+ float yarn = cos(cloth.y*25.+3.5*abs(sin(ridge*.5)));
+ float fibre = sin(4.*ridge + cos(cloth.y*43.)*.5) * sin(63.*cloth.y);
+ diffuseColor.rgb *= .79 + .16*weave+.19*yarn+.17*cos(ridge)+.07*fibre;` :
+ `diffuseColor.rgb *= .95+.14*weave;`}`,
       );
   };
 const bin = (name) => fetch("assets/" + name).then((r) => r.arrayBuffer());
@@ -378,7 +393,7 @@ async function articulated() {
             "#include <opaque_fragment>",
             `
     float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),2.);
-    outgoingLight+=diffuseColor.rgb*vec3(.15,.055,.036)*(.27+rim);
+    outgoingLight+=diffuseColor.rgb*vec3(.15,.055,.036)*(.27+rim)*${portrait ? "0.2" : "1."};
     #include <opaque_fragment>`,
           );
     };
@@ -450,13 +465,23 @@ for (const m of [ivory, black])
 const arms = wrists.map((w, h) => {
   const group = place(new T.Group(), [0, 0, 0]);
   function tube(front, back, len, y, material) {
-    const geom = new T.CylinderGeometry(front, back, len, 48);
+    const geom = new T.CylinderGeometry(front, back, len, portrait ? 320 : 48);
+    if (portrait) {
+      const pos = geom.attributes.position;
+      for (let j = 0; j < pos.count; j++) {
+        const a = Math.atan2(pos.getX(j), pos.getZ(j));
+        const r = 1 + 0.023 * Math.cos(40 * a);
+        pos.setXYZ(j, r * pos.getX(j), pos.getY(j), r * pos.getZ(j));
+      }
+      geom.computeVertexNormals();
+    }
     geom.scale(1, 1, 0.81);
     return mesh(geom, material, [0, y, 0], group);
   }
   tube(3.42, 5.8, 35, -19, fabrics[0]);
-  tube(3.09, 3.54, 3.6, -0.98, fabrics[0]);
-  for (let i = 0; i < 23; i++)
+  if (portrait) tube(3.23, 3.82, 5.6, -1.57, fabrics[0]);
+  else tube(3.09, 3.54, 3.6, -0.98, fabrics[0]);
+  for (let i = 0; !portrait && i < 23; i++)
     tube(
       3.125 + 0.019 * i,
       3.14 + 0.019 * i,
@@ -474,18 +499,25 @@ const arms = wrists.map((w, h) => {
     group.rotation.x = 0.045;
   };
 });
+const night = portrait
+  ? (await import("./nocturne.js")).nocturne({
+      renderer, scene, camera, score, pads: pads[1], logo, fabrics, W, H,
+    })
+  : null;
 const src = renderer.domElement;
 const frames = score.motion.length;
 window.draw = (f) => {
-  const t = f / score.fps,
-    x = score.focus[f];
-  camera.position.set(
-    x + 0.18 * sin(2 * t),
-    -28 + 0.2 * sin(t),
-    56 + 0.17 * cos(t),
-  );
-  camera.lookAt(x, 9, 6.1);
-  camera.setFocalLength(Math.min(25, 995 / (score.span + 12)));
+  if (!night) {
+    const t = f / score.fps,
+      x = score.focus[f];
+    camera.position.set(
+      x + 0.18 * sin(2 * t),
+      -28 + 0.2 * sin(t),
+      56 + 0.17 * cos(t),
+    );
+    camera.lookAt(x, 9, 6.1);
+    camera.setFocalLength(Math.min(25, 995 / (score.span + 12)));
+  }
   for (const [o, z] of Object.values(keyRows)) o.position.z = z;
   for (const [k, depth] of score.motion[f]) keyRows[k][0].position.z -= depth;
   rigs.forEach((apply, h) => {
@@ -504,7 +536,8 @@ window.draw = (f) => {
     tree.rotation.z =
       ((2 * PI * 0.65 * score.stop) / score.fps) * (1 - (1 - u) ** 2);
   }
-  renderer.render(scene, camera);
+  if (night) night(f);
+  else renderer.render(scene, camera);
   return src;
 };
 window.draw(0);

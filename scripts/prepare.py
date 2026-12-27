@@ -18,7 +18,9 @@ def write(path, data):
     )
 
 
-def prepare(path, dest, fps=30, split=60, tree=False, extract=False):
+def prepare(path, dest, fps=30, split=60, tree=False, extract=False, look="classic"):
+    if look not in ("classic", "nocturne") or (tree and look != "classic"):
+        raise ValueError("Choose classic (optionally with --tree) or nocturne")
     if dest.exists():
         raise FileExistsError(f"Choose a new job directory: {dest}")
     data = load(path)
@@ -27,6 +29,8 @@ def prepare(path, dest, fps=30, split=60, tree=False, extract=False):
     if extract:
         return
     notes, count = normalize(data, fps, split)
+    if look == "nocturne" and not any(n["hand"] == "R" for n in notes):
+        raise ValueError("No right-hand notes for nocturne; use --look classic")
     motion = [[] for _ in range(count)]
     for n in notes:
         n["x"] = rig.X[n["key"]]
@@ -60,6 +64,8 @@ def prepare(path, dest, fps=30, split=60, tree=False, extract=False):
         "hands": reports,
         "close_wrists": np.flatnonzero(right - left < 7.5).tolist(),
     }
+    if look != "classic":
+        scene["look"] = qa["look"] = look
     write(dest / "qa.json", qa)
     (dest / "scene.json").write_text(
         json.dumps(scene, allow_nan=False), encoding="utf-8"
@@ -78,6 +84,10 @@ if __name__ == "__main__":
         "--split", type=int, default=60, help="First right-hand MIDI key"
     )
     parser.add_argument("--tree", action="store_true")
+    parser.add_argument(
+        "--look", choices=["classic", "nocturne"], default="classic",
+        help="Classic landscape POV or nocturne 2:3 right-hand portrait",
+    )
     parser.add_argument(
         "--extract",
         action="store_true",

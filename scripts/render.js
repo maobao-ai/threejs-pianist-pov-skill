@@ -5,11 +5,13 @@ import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { serve } from "./serve.js";
 
-const [job = "out/study", size = "1920", audio] = process.argv.slice(2);
-const width = Number(size);
-if (!Number.isInteger(width) || width % 32 || width < 320 || width > 3840)
-  throw Error("Width must be 320..3840 in steps of 32");
-const { frames, fps } = JSON.parse(readFileSync(resolve(job, "qa.json")));
+const [job = "out/study", size, audio] = process.argv.slice(2);
+const { frames, fps, look } = JSON.parse(readFileSync(resolve(job, "qa.json")));
+const portrait = look === "nocturne";
+const width = Number(size ?? (portrait ? 1080 : 1920));
+const step = portrait ? 4 : 32, max = portrait ? 2560 : 3840;
+if (!Number.isInteger(width) || width % step || width < 320 || width > max)
+  throw Error(`Width must be 320..${max} in steps of ${step}`);
 const output = resolve(job, "pianist-pov.mp4"),
   temp = resolve(job, "encoding.mp4");
 if (existsSync(output) || existsSync(temp))

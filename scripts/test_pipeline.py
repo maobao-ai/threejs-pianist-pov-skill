@@ -81,6 +81,24 @@ class Pipeline(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             prepare(path, job)
 
+    def test_nocturne(self):
+        source = self.root / "solo.json"
+        source.write_text(json.dumps({"notes": [{"key": 67, "t": 0, "duration": .5}]}))
+        wide, close = self.root / "wide", self.root / "close"
+        prepare(source, wide)
+        prepare(source, close, look="nocturne")
+        for filename in ("scene.json", "qa.json"):
+            classic = json.loads((wide / filename).read_text())
+            portrait = json.loads((close / filename).read_text())
+            self.assertEqual(portrait.pop("look"), "nocturne")
+            self.assertEqual(portrait, classic)
+        for asset in ["contacts.json", "pose1.bin", "pad1.bin", "wrist1.bin"]:
+            self.assertEqual((wide / asset).read_bytes(), (close / asset).read_bytes())
+        with self.assertRaises(ValueError):
+            prepare(source, self.root / "tree", tree=True, look="nocturne")
+        with self.assertRaisesRegex(ValueError, "right-hand"):
+            prepare(source, self.root / "left", split=75, look="nocturne")
+
     def test_impossible(self):
         for keys in [[20], [109], [61, 61], [60, 84], list(range(60, 66))]:
             with self.subTest(keys=keys), self.assertRaises(ValueError):
